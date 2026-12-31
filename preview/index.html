@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Gemini — منظّم الوقت والمنبهات (v1.6)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute">
+    <defs>
+      <linearGradient id="blueGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#0A6CF0" />
+        <stop offset="100%" stop-color="#12C2F5" />
+      </linearGradient>
+    </defs>
+  </svg>
+
+  <div class="preview-bar">
+    <div class="preview-brand">
+      <span class="brand-dot"><i data-lucide="calendar-clock" style="width:14px;height:14px"></i></span>
+      <span>Gemini — منظّم الوقت والمنبهات</span>
+    </div>
+    <div class="device-switcher" id="deviceSwitcher">
+      <button class="dev-btn active" data-mode="auto"><i data-lucide="layout-grid" style="width:13px;height:13px"></i><span>تلقائي</span></button>
+      <button class="dev-btn" data-mode="mobile"><i data-lucide="smartphone" style="width:13px;height:13px"></i><span>موبايل</span></button>
+      <button class="dev-btn" data-mode="tablet"><i data-lucide="tablet" style="width:13px;height:13px"></i><span>تابلت</span></button>
+      <button class="dev-btn" data-mode="laptop"><i data-lucide="laptop" style="width:13px;height:13px"></i><span>لابتوب</span></button>
+    </div>
+  </div>
+
+  <div class="viewport-stage mode-auto" id="viewportStage">
+    <div class="app-shell" id="appFrame">
+      <div class="toast" id="toast"></div>
+
+      <aside class="sidebar">
+        <div>
+          <div class="side-brand">
+            <div class="side-brand-icon"><i data-lucide="calendar-clock" style="width:18px;height:18px"></i></div>
+            <div>
+              <div class="side-brand-title">Gemini</div>
+              <div class="side-brand-sub">منظّم الوقت والمنبهات</div>
+            </div>
+          </div>
+          <nav class="side-nav">
+            <button class="side-nav-btn active" data-tab="home"><i data-lucide="home" style="width:17px;height:17px"></i><span>الرئيسية</span></button>
+            <button class="side-nav-btn" data-tab="alarms"><i data-lucide="alarm-clock" style="width:17px;height:17px"></i><span>المنبهات</span></button>
+            <button class="side-nav-btn" data-tab="stats"><i data-lucide="bar-chart-3" style="width:17px;height:17px"></i><span>الإحصائيات</span></button>
+            <button class="side-nav-btn" data-tab="settings"><i data-lucide="settings" style="width:17px;height:17px"></i><span>الإعدادات</span></button>
+          </nav>
+          <button class="side-add-btn" id="sideAddBtn"><i data-lucide="plus" style="width:16px;height:16px"></i><span>نشاط جديد</span></button>
+        </div>
+        <div class="side-profile" id="sideProfileCard">
+          <img class="avatar-img sm" id="sideAvatarImg" alt="avatar" />
+          <div style="min-width:0;flex:1;">
+            <div id="sideProfileName" class="side-profile-name">محمد أحمد</div>
+            <div class="side-profile-sub">حساب محلي • تعديل</div>
+          </div>
+          <i data-lucide="chevron-left" style="width:14px;height:14px;color:var(--text-sec)"></i>
+        </div>
+      </aside>
+
+      <main class="screen-scroll" id="screenScroll">
+        <section class="screen active" id="screen-home">
+          <div class="home-header">
+            <div>
+              <div class="home-date" id="homeDate">الخميس، 31 ديسمبر</div>
+              <div class="home-greeting" id="homeGreeting">جدولك اليومي - مرحباً محمد</div>
+              <div class="home-bio" id="homeBio">تنظيم الدراسة والعمل اليومي</div>
+            </div>
+            <img class="avatar-img" id="avatarBtn" alt="الصورة الشخصية" title="تعديل الحساب" />
+          </div>
+
+          <div class="card summary-card home-mobile-summary" id="summaryCard">
+            <div class="ring-wrap">
+              <svg class="ring-svg" viewBox="0 0 80 80">
+                <circle class="ring-track" cx="40" cy="40" r="32"></circle>
+                <circle class="ring-progress" id="homeRing" cx="40" cy="40" r="32" stroke-dasharray="201.06" stroke-dashoffset="120.6"></circle>
+              </svg>
+              <div class="ring-label">
+                <span class="ring-pct" id="homePct">0%</span>
+                <span class="ring-sub">منجز</span>
+              </div>
+            </div>
+            <div class="summary-info">
+              <div class="summary-pill"><i data-lucide="bell-ring" style="width:13px;height:13px"></i><span id="remainingAlarmsPill">0 منبهات متبقية</span></div>
+              <div class="summary-pill"><i data-lucide="clock" style="width:13px;height:13px"></i><span id="nextAlarmPill">غير محدد</span></div>
+            </div>
+            <i data-lucide="chevron-left" style="width:16px;height:16px;color:var(--text-sec)"></i>
+          </div>
+
+          <div class="home-grid">
+            <div>
+              <div class="seg-tabs" id="dayTabs">
+                <button class="seg-tab active" data-day="today">اليوم</button>
+                <button class="seg-tab" data-day="tomorrow">غداً</button>
+                <button class="seg-tab" data-day="week">الأسبوعي</button>
+              </div>
+              <div id="homeListContainer"></div>
+            </div>
+
+            <div class="home-side">
+              <div class="card" style="margin-bottom:12px;">
+                <div class="panel-head">
+                  <span>ملخص اليوم (دون الاستراحات)</span>
+                  <span class="chart-badge" id="deskDoneBadge">0 / 0</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:12px;">
+                  <div class="ring-wrap">
+                    <svg class="ring-svg" viewBox="0 0 80 80">
+                      <circle class="ring-track" cx="40" cy="40" r="32"></circle>
+                      <circle class="ring-progress" id="deskHomeRing" cx="40" cy="40" r="32" stroke-dasharray="201.06" stroke-dashoffset="120.6"></circle>
+                    </svg>
+                    <div class="ring-label">
+                      <span class="ring-pct" id="deskHomePct">0%</span>
+                      <span class="ring-sub">منجز</span>
+                    </div>
+                  </div>
+                  <div class="summary-info">
+                    <div class="summary-pill"><i data-lucide="bell-ring" style="width:13px;height:13px"></i><span id="deskRemainingPill">0 منبهات</span></div>
+                    <div class="summary-pill"><i data-lucide="clock" style="width:13px;height:13px"></i><span id="deskNextPill">—</span></div>
+                  </div>
+                </div>
+              </div>
+              <div class="card">
+                <div class="panel-head"><i data-lucide="volume-2" style="width:15px;height:15px;color:var(--primary)"></i><span>معاينة النغمة الحالية</span></div>
+                <button class="btn-ghost" id="quickToneTestBtn"><i data-lucide="play" style="width:14px;height:14px"></i><span id="quickToneName">تشغيل: شروق هادئ</span></button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="screen" id="screen-alarms">
+          <div class="page-header">
+            <div>
+              <div class="page-title"><i data-lucide="alarm-clock" style="width:20px;height:20px"></i><span>منبهات الجدول</span></div>
+              <div class="page-sub">مصدر بيانات موحّد مع الشاشة الرئيسية</div>
+            </div>
+          </div>
+          <div class="card master-card">
+            <span style="display:inline-flex;align-items:center;gap:7px;"><i data-lucide="bell" style="width:16px;height:16px;color:var(--primary)"></i> تفعيل كافة المنبهات</span>
+            <label class="switch">
+              <input type="checkbox" id="masterAlarmToggle" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="alarm-list" id="alarmsList"></div>
+        </section>
+
+        <section class="screen" id="screen-stats">
+          <div class="page-header">
+            <div>
+              <div class="page-title"><i data-lucide="bar-chart-3" style="width:20px;height:20px"></i><span>إحصائيات الإنجاز</span></div>
+              <div class="page-sub">تحليل دقيق للأنشطة وساعات التركيز</div>
+            </div>
+          </div>
+          <div class="stats-grid">
+            <div class="card stats-hero">
+              <div>
+                <div class="stats-hero-label">معدل الالتزام الأسبوعي:</div>
+                <div class="stats-hero-pct" id="statsPct">0%</div>
+                <div class="stats-legend">
+                  <div><span class="dot" style="background:var(--primary)"></span><span id="studyWorkHours">0 ساعة دراسة وعمل اليوم</span></div>
+                  <div><span class="dot" style="background:var(--primary-grad)"></span><span id="breakHours">0 ساعة استراحة اليوم</span></div>
+                </div>
+              </div>
+              <div class="ring-wrap lg">
+                <svg class="ring-svg" viewBox="0 0 80 80">
+                  <circle class="ring-track" cx="40" cy="40" r="32"></circle>
+                  <circle class="ring-progress" id="statsRing" cx="40" cy="40" r="32" stroke-dasharray="201.06" stroke-dashoffset="30.1"></circle>
+                </svg>
+                <div class="ring-label">
+                  <span class="ring-pct" id="statsRingTxt">0%</span>
+                  <span class="ring-sub">التزام</span>
+                </div>
+              </div>
+            </div>
+            <div class="card chart-card">
+              <div class="chart-head">
+                <div class="chart-title">الالتزام خلال الأسبوع</div>
+                <span class="chart-badge" id="chartSelectedBadge">متوسط الأسبوع</span>
+              </div>
+              <div class="bar-chart" id="weeklyBarChart"></div>
+            </div>
+          </div>
+          <div class="kpi-grid">
+            <div class="card">
+              <div class="kpi-label">ساعات التركيز المنجزة</div>
+              <div class="kpi-value"><i data-lucide="timer" style="width:18px;height:18px"></i><span id="focusHoursVal">0 ساعة</span></div>
+            </div>
+            <div class="card">
+              <div class="kpi-label">أكثر نشاط ملتزم به</div>
+              <div class="kpi-value"><i data-lucide="book-open" style="width:18px;height:18px"></i><span id="topActivityVal">دراسة</span></div>
+            </div>
+          </div>
+          <div class="card kpi-wide">
+            <div>
+              <div class="kpi-label">المنبهات المستجابة</div>
+              <div class="kpi-value"><i data-lucide="bell-check" style="width:18px;height:18px"></i><span id="respondedPctVal">92%</span></div>
+            </div>
+            <span class="chart-badge" id="completedRatioBadge">0/0 اليوم (دون الاستراحات)</span>
+          </div>
+        </section>
+
+        <section class="screen" id="screen-settings">
+          <div class="page-header">
+            <div>
+              <div class="page-title"><i data-lucide="settings" style="width:20px;height:20px"></i><span>الإعدادات</span></div>
+              <div class="page-sub">حساب محلي محفوظ على جهازك</div>
+            </div>
+          </div>
+
+          <div class="card profile-card" id="profileCard">
+            <img class="avatar-img lg" id="settingsAvatarImg" alt="الصورة الشخصية" />
+            <div style="flex:1;min-width:0;">
+              <div id="profileNameText" class="profile-name">محمد أحمد</div>
+              <div id="profileEmailText" class="setting-desc">local@device</div>
+              <div class="profile-hint">اضغط لتعديل الحساب أو الصورة</div>
+            </div>
+            <i data-lucide="chevron-left" style="width:16px;height:16px;color:var(--text-sec)"></i>
+          </div>
+
+          <div class="settings-grid">
+            <div class="card settings-group">
+              <div class="settings-group-title">المنبه والصوت</div>
+              <div class="setting-row" id="setToneRow">
+                <div class="setting-left">
+                  <div class="setting-icon"><i data-lucide="music" style="width:15px;height:15px"></i></div>
+                  <div>
+                    <div class="setting-name">نغمة المنبه الافتراضية</div>
+                    <div class="setting-desc" id="defaultToneDesc">شروق هادئ</div>
+                  </div>
+                </div>
+                <i data-lucide="chevron-left" style="width:15px;height:15px;color:var(--text-sec)"></i>
+              </div>
+              <div class="setting-row" id="setSnoozeRow">
+                <div class="setting-left">
+                  <div class="setting-icon"><i data-lucide="timer" style="width:15px;height:15px"></i></div>
+                  <div>
+                    <div class="setting-name">مدة الغفوة</div>
+                    <div class="setting-desc" id="snoozeDesc">5 دقائق</div>
+                  </div>
+                </div>
+                <i data-lucide="chevron-left" style="width:15px;height:15px;color:var(--text-sec)"></i>
+              </div>
+              <div class="setting-row">
+                <div class="setting-left">
+                  <div class="setting-icon"><i data-lucide="volume-2" style="width:15px;height:15px"></i></div>
+                  <div>
+                    <div class="setting-name">مؤثرات الواجهة</div>
+                    <div class="setting-desc">صوت خفيف عند الإنجاز والتبديل</div>
+                  </div>
+                </div>
+                <label class="switch"><input type="checkbox" id="sfxToggle" checked /><span class="slider"></span></label>
+              </div>
+            </div>
+
+            <div class="card settings-group">
+              <div class="settings-group-title">المظهر والجدول</div>
+              <div class="setting-row" id="setWorkdaysRow">
+                <div class="setting-left">
+                  <div class="setting-icon"><i data-lucide="calendar-days" style="width:15px;height:15px"></i></div>
+                  <div>
+                    <div class="setting-name">أيام العمل</div>
+                    <div class="setting-desc" id="workdaysDesc">الأحد - الخميس</div>
+                  </div>
+                </div>
+                <i data-lucide="chevron-left" style="width:15px;height:15px;color:var(--text-sec)"></i>
+              </div>
+              <div class="setting-row">
+                <div class="setting-left">
+                  <div class="setting-icon"><i data-lucide="moon" style="width:15px;height:15px"></i></div>
+                  <div>
+                    <div class="setting-name">الوضع الداكن</div>
+                    <div class="setting-desc">تبديل المظهر الفاتح / الداكن</div>
+                  </div>
+                </div>
+                <label class="switch"><input type="checkbox" id="darkModeToggle" /><span class="slider"></span></label>
+              </div>
+              <div class="setting-row">
+                <div class="setting-left">
+                  <div class="setting-icon"><i data-lucide="vibrate" style="width:15px;height:15px"></i></div>
+                  <div>
+                    <div class="setting-name">الاهتزاز الذكي</div>
+                    <div class="setting-desc">تصاعد لطيف مع الرنين</div>
+                  </div>
+                </div>
+                <label class="switch"><input type="checkbox" id="vibrationToggle" checked /><span class="slider"></span></label>
+              </div>
+            </div>
+
+            <div class="card settings-group">
+              <div class="settings-group-title">البيانات والمزامنة</div>
+              <div class="setting-row">
+                <div class="setting-left">
+                  <div class="setting-icon"><i data-lucide="bell-ring" style="width:15px;height:15px"></i></div>
+                  <div>
+                    <div class="setting-name">تذكير قبل المنبه</div>
+                    <div class="setting-desc">إشعار تحضيري قبل 10 دقائق</div>
+                  </div>
+                </div>
+                <label class="switch"><input type="checkbox" id="preRemindToggle" checked /><span class="slider"></span></label>
+              </div>
+              <div class="setting-row" id="exportDataRow">
+                <div class="setting-left">
+                  <div class="setting-icon"><i data-lucide="download" style="width:15px;height:15px"></i></div>
+                  <div>
+                    <div class="setting-name">تصدير نسخة احتياطية JSON</div>
+                    <div class="setting-desc">حفظ محلي على جهازك</div>
+                  </div>
+                </div>
+                <i data-lucide="chevron-left" style="width:15px;height:15px;color:var(--text-sec)"></i>
+              </div>
+              <div class="setting-row" id="faqRow">
+                <div class="setting-left">
+                  <div class="setting-icon"><i data-lucide="help-circle" style="width:15px;height:15px"></i></div>
+                  <div>
+                    <div class="setting-name">المصادر والرخص</div>
+                    <div class="setting-desc">Lucide • Cairo • dbbasic-sound (MIT)</div>
+                  </div>
+                </div>
+                <i data-lucide="chevron-left" style="width:15px;height:15px;color:var(--text-sec)"></i>
+              </div>
+            </div>
+          </div>
+
+          <div class="version-txt">الإصدار 1.6.0 • حساب محلي محفوظ على جهازك</div>
+        </section>
+      </main>
+
+      <nav class="bottom-nav">
+        <button class="nav-btn active" data-tab="home"><i data-lucide="home" style="width:19px;height:19px"></i><span>الرئيسية</span></button>
+        <button class="nav-btn" data-tab="alarms"><i data-lucide="alarm-clock" style="width:19px;height:19px"></i><span>المنبهات</span></button>
+        <div class="nav-fab-slot">
+          <button class="fab-btn" id="fabAdd" title="إضافة نشاط جديد"><i data-lucide="plus" style="width:22px;height:22px"></i></button>
+        </div>
+        <button class="nav-btn" data-tab="stats"><i data-lucide="bar-chart-3" style="width:19px;height:19px"></i><span>الإحصائيات</span></button>
+        <button class="nav-btn" data-tab="settings"><i data-lucide="settings" style="width:19px;height:19px"></i><span>الإعدادات</span></button>
+      </nav>
+
+      <div class="modal-backdrop" id="activityModal">
+        <div class="modal-sheet">
+          <div class="modal-title">
+            <span id="modalTitleText">إضافة نشاط ومنبه جديد</span>
+            <button class="close-btn" data-close="activityModal"><i data-lucide="x" style="width:15px;height:15px"></i></button>
+          </div>
+          <form id="activityForm">
+            <input type="hidden" id="editId" />
+            <div class="field"><label>عنوان النشاط</label><input type="text" id="actTitleInput" required /></div>
+            <div class="field"><label>وصف مختصر</label><input type="text" id="actDescInput" /></div>
+            <div class="field-row">
+              <div class="field"><label>وقت البداية</label><input type="time" id="actStartInput" required value="16:00" /></div>
+              <div class="field"><label>وقت النهاية</label><input type="time" id="actEndInput" required value="17:00" /></div>
+            </div>
+            <div class="field-row">
+              <div class="field"><label>اليوم</label><select id="actDayInput"><option value="today">اليوم</option><option value="tomorrow">غداً</option></select></div>
+              <div class="field"><label>التصنيف</label><select id="actCatInput"><option value="دراسة">دراسة</option><option value="عمل">عمل</option><option value="رياضة">رياضة</option><option value="استراحة">استراحة</option></select></div>
+            </div>
+            <div class="field-row">
+              <div class="field"><label>الأولوية</label><select id="actPriorityInput"><option value="high">أولوية عالية</option><option value="normal" selected>عادية</option></select></div>
+              <div class="field"><label>نغمة المنبه</label><select id="actToneInput"><option value="شروق هادئ">شروق هادئ</option><option value="طاقة الصباح">طاقة الصباح</option><option value="رنين لطيف">رنين لطيف</option><option value="تنبيه العمل">تنبيه العمل</option><option value="إشعار ناعم">إشعار ناعم</option></select></div>
+            </div>
+            <div class="switch-row">
+              <span>تفعيل المنبه لهذا النشاط</span>
+              <label class="switch"><input type="checkbox" id="actAlarmInput" checked /><span class="slider"></span></label>
+            </div>
+            <button type="submit" class="btn-primary">حفظ النشاط</button>
+            <button type="button" class="btn-ghost" id="toggleDoneBtn" style="margin-top:7px;display:none;">تحديد كمُنجز</button>
+            <button type="button" class="btn-danger" id="deleteActivityBtn" style="display:none;">حذف النشاط</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="modal-backdrop center" id="infoModal">
+        <div class="modal-sheet">
+          <div class="modal-title">
+            <span id="infoModalTitle">إعداد</span>
+            <button class="close-btn" data-close="infoModal"><i data-lucide="x" style="width:15px;height:15px"></i></button>
+          </div>
+          <div id="infoModalBody"></div>
+        </div>
+      </div>
+
+      <div class="modal-backdrop center" id="ringModal">
+        <div class="modal-sheet ring-overlay">
+          <div class="pulse-bell"><i data-lucide="alarm-clock" style="width:32px;height:32px"></i></div>
+          <div style="font-size:24px;font-weight:800;" id="ringTime">05:00 ص</div>
+          <div style="font-size:15px;font-weight:700;margin-top:3px;" id="ringTitle">دراسة ومذاكرة</div>
+          <div class="ring-tone-meta"><i data-lucide="music" style="width:13px;height:13px"></i><span id="ringTone">نغمة: شروق هادئ</span></div>
+          <button class="btn-primary" id="stopRingBtn"><i data-lucide="bell-off" style="width:15px;height:15px"></i> إيقاف المنبه</button>
+          <button class="btn-ghost" id="snoozeRingBtn" style="margin-top:7px;"><i data-lucide="clock" style="width:14px;height:14px"></i> غفوة لمدة 5 دقائق</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
