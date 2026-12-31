@@ -2,6 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' https://zprwfnbcggvwcmbglosn.supabase.co https://fonts.googleapis.com https://fonts.gstatic.com; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#F4F6FB">
 <title>Gemini — منظّم الوقت</title>
@@ -9,7 +10,7 @@
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -65,18 +66,7 @@
 <script src="js/config.js"></script>
 <script src="js/auth.js"></script>
 <script src="js/sheets.js"></script>
-<script>
-  // navigation is generated once so sidebar and bottom bar never drift apart
-  (() => {
-    const tabs = [['home', 'house', 'الرئيسية'], ['alarms', 'alarm-clock', 'المنبهات'], ['focus', 'timer', 'التركيز'], ['habits', 'sprout', 'العادات'], ['stats', 'chart-column', 'الإحصائيات'], ['settings', 'settings', 'الإعدادات']];
-    const btn = ([k, i, n]) => `<button data-a="tab" data-v="${k}" data-nav="${k}">${ic(i, 21)}<span>${n}</span></button>`;
-    $('.sidebar nav').innerHTML = tabs.map(btn).join('');
-    $('.bottom-nav').innerHTML = tabs.slice(0, 5).map(btn).join('');
-    $('.brand span').innerHTML = ic('alarm-clock', 20);
-    $('#fab').innerHTML = ic('plus', 26);
-    $('.pulse span').innerHTML = ic('bell-ring', 46);
-  })();
-</script>
+<script src="js/nav.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
