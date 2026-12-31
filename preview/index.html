@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Gemini — منظّم الوقت والمنبهات (v1.6)</title>
+  <meta name="theme-color" content="#0A6CF0" />
+  <title>Gemini — منظّم الوقت والمنبهات (v2.1 PWA)</title>
+  <link rel="manifest" href="manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -95,6 +97,10 @@
 
           <div class="home-grid">
             <div>
+              <div class="field" style="margin-bottom:10px;position:relative;">
+                <input type="search" id="searchInput" placeholder="ابحث عن نشاط أو وصف..." style="padding-right:34px;" />
+                <i data-lucide="search" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);width:15px;height:15px;color:var(--text-sec);pointer-events:none;"></i>
+              </div>
               <div class="seg-tabs" id="dayTabs">
                 <button class="seg-tab active" data-day="today">اليوم</button>
                 <button class="seg-tab" data-day="tomorrow">غداً</button>
@@ -200,7 +206,7 @@
           <div class="card kpi-wide">
             <div>
               <div class="kpi-label">المنبهات المستجابة</div>
-              <div class="kpi-value"><i data-lucide="bell-check" style="width:18px;height:18px"></i><span id="respondedPctVal">92%</span></div>
+              <div class="kpi-value"><i data-lucide="bell-check" style="width:18px;height:18px"></i><span id="respondedPctVal">0%</span></div>
             </div>
             <span class="chart-badge" id="completedRatioBadge">0/0 اليوم (دون الاستراحات)</span>
           </div>
@@ -309,8 +315,8 @@
                 <div class="setting-left">
                   <div class="setting-icon"><i data-lucide="download" style="width:15px;height:15px"></i></div>
                   <div>
-                    <div class="setting-name">تصدير نسخة احتياطية JSON</div>
-                    <div class="setting-desc">حفظ محلي على جهازك</div>
+                    <div class="setting-name">تصدير واستيراد JSON</div>
+                    <div class="setting-desc">حفظ واستعادة محلياً</div>
                   </div>
                 </div>
                 <i data-lucide="chevron-left" style="width:15px;height:15px;color:var(--text-sec)"></i>
@@ -320,7 +326,7 @@
                   <div class="setting-icon"><i data-lucide="help-circle" style="width:15px;height:15px"></i></div>
                   <div>
                     <div class="setting-name">المصادر والرخص</div>
-                    <div class="setting-desc">Lucide • Cairo • dbbasic-sound (MIT)</div>
+                    <div class="setting-desc">Lucide • Cairo • MIT • CC0</div>
                   </div>
                 </div>
                 <i data-lucide="chevron-left" style="width:15px;height:15px;color:var(--text-sec)"></i>
@@ -328,7 +334,7 @@
             </div>
           </div>
 
-          <div class="version-txt">الإصدار 1.6.0 • حساب محلي محفوظ على جهازك</div>
+          <div class="version-txt">الإصدار 2.1.0 PWA • حساب محلي محفوظ على جهازك</div>
         </section>
       </main>
 
@@ -357,12 +363,13 @@
               <div class="field"><label>وقت النهاية</label><input type="time" id="actEndInput" required value="17:00" /></div>
             </div>
             <div class="field-row">
-              <div class="field"><label>اليوم</label><select id="actDayInput"><option value="today">اليوم</option><option value="tomorrow">غداً</option></select></div>
               <div class="field"><label>التصنيف</label><select id="actCatInput"><option value="دراسة">دراسة</option><option value="عمل">عمل</option><option value="رياضة">رياضة</option><option value="استراحة">استراحة</option></select></div>
-            </div>
-            <div class="field-row">
               <div class="field"><label>الأولوية</label><select id="actPriorityInput"><option value="high">أولوية عالية</option><option value="normal" selected>عادية</option></select></div>
-              <div class="field"><label>نغمة المنبه</label><select id="actToneInput"><option value="شروق هادئ">شروق هادئ</option><option value="طاقة الصباح">طاقة الصباح</option><option value="رنين لطيف">رنين لطيف</option><option value="تنبيه العمل">تنبيه العمل</option><option value="إشعار ناعم">إشعار ناعم</option></select></div>
+            </div>
+            <div class="field"><label>نغمة المنبه</label><select id="actToneInput"></select></div>
+            <div class="field">
+              <label>أيام التكرار الأسبوعي</label>
+              <div class="days-grid" id="repeatDaysGrid"></div>
             </div>
             <div class="switch-row">
               <span>تفعيل المنبه لهذا النشاط</span>
@@ -399,5 +406,20 @@
   </div>
 
   <script src="app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+    const si = document.getElementById('searchInput');
+    if (si) {
+      si.addEventListener('input', (e) => {
+        state.searchQuery = e.target.value;
+        renderHome();
+        refreshIcons();
+      });
+    }
+  </script>
 </body>
 </html>
