@@ -1,7 +1,7 @@
 // Network first for app files (updates arrive immediately), cache as offline fallback
-const CACHE = 'gemini-v3.0';
+const CACHE = 'gemini-v3.1';
 const SHELL = ['./', './index.html', './styles.css', './manifest.json', './vendor/confetti.browser.min.js',
-  ...['icons', 'core', 'audio', 'ui', 'views', 'sheets', 'app'].map(n => `./js/${n}.js`),
+  ...['icons', 'core', 'audio', 'ui', 'config', 'auth', 'views', 'sheets', 'app'].map(n => `./js/${n}.js`),
   ...[1, 2, 3, 4, 5, 6].map(i => `./avatars/av${i}.jpg`), './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });

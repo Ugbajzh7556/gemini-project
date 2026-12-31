@@ -1,0 +1,9 @@
+name = "gemini-schedule"
+compatibility_date = "2026-12-01"
+pages_build_output_dir = "preview"
+
+[vars]
+APP_VERSION = "3.1.0"
+# أضف القيم الحقيقية من لوحة تحكم Cloudflare Dashboard -> Settings -> Variables
+# SUPABASE_URL = "https://YOUR_PROJECT.supabase.co"
+# SUPABASE_ANON_KEY = "YOUR_PUBLIC_ANON_KEY"
