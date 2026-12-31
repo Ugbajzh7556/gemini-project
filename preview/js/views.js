@@ -107,7 +107,7 @@ function homeView() {
     const d = addDays(now, i - 1), k = dateKey(d);
     return `<button class="day ${k === view.day ? 'on' : ''} ${k === today ? 'today' : ''}" data-key="d${k}" data-a="day" data-v="${k}"><small>${k === today ? 'اليوم' : DAYS[d.getDay()].replace('ال', '')}</small><b>${num(d.getDate())}</b></button>`;
   }).join('');
-  return `<header class="page-head" data-key="head"><button class="who" data-a="account">${avatarHtml()}<span><p>${fmtDate(now, { weekday: 'long', day: 'numeric', month: 'long' })}</p><h1>${hello}، ${esc((state.profile.name || '').split(' ')[0])}</h1></span></button><div class="head-actions"><button class="icon-btn" data-a="tab" data-v="settings" aria-label="الإعدادات">${ic('settings')}</button></div></header>
+  return `<header class="page-head" data-key="head"><button class="who" data-a="account">${avatarHtml()}<span><p>${fmtDate(now, { weekday: 'long', day: 'numeric', month: 'long' })}</p><h1>${hello}${state.profile.name ? '، ' + esc(state.profile.name.split(' ')[0]) : ''}</h1></span></button><div class="head-actions"><button class="icon-btn" data-a="tab" data-v="settings" aria-label="الإعدادات">${ic('settings')}</button></div></header>
   <div class="home-grid" data-key="grid"><div class="home-main">
     ${hero()}
     <div class="seg" data-key="seg"><button class="${week ? '' : 'on'}" data-a="view" data-v="day">يومي</button><button class="${week ? 'on' : ''}" data-a="view" data-v="week">أسبوعي</button></div>
@@ -251,8 +251,7 @@ function settingsView() {
   const cloudGroup = group('الحساب والمزامنة السحابية',
     row('user', au.signedIn ? esc(au.email) : 'تسجيل الدخول / إنشاء حساب', esc(au.label), au.signedIn ? 'auth-sync' : 'auth-open',
       au.signedIn ? `<span class="cloud-pill ok">متصل</span>` : `<span class="cloud-pill">محلي</span>`) +
-    (au.signedIn ? row('repeat', 'مزامنة الآن', 'حفظ واسترجاع من Supabase', 'auth-sync') + row('shield-check', 'تسجيل الخروج', 'العودة إلى شاشة الدخول', 'auth-logout') : '') +
-    row('settings', 'إعداد رابط Supabase', au.configured ? 'مضبوط وجاهز' : 'أضف Project URL و Anon Key', 'sb-setup'));
+    (au.signedIn ? row('repeat', 'مزامنة الآن', 'حفظ واسترجاع من Supabase', 'auth-sync') + row('shield-check', 'تسجيل الخروج', 'العودة إلى شاشة الدخول', 'auth-logout') : ''));
   return `<header class="page-head"><div><h1>الإعدادات</h1><p>كل شيء محفوظ على جهازك</p></div></header>
   <button class="card profile" data-key="profile" data-a="account">${avatarHtml('lg')}<span><b>${esc(state.profile.name)}</b><small>${esc(state.profile.bio)}</small></span>${ic('pencil', 16)}</button>
   <div class="grid2" data-key="groups">

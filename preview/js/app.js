@@ -253,13 +253,6 @@ const A = {
   'auth-open': () => Auth.openOverlay('login'),
   'auth-sync': () => Auth.pushState(false),
   'auth-logout': () => Auth.signOut(),
-  'sb-setup': () => Auth.setupSheet(),
-  'sb-save': () => {
-    const r = Auth.saveConfig(val('sbUrl'), val('sbKey'));
-    if (r.error) return toast(r.error);
-    Sheet.close(); render(); toast('تم حفظ إعدادات Supabase');
-  },
-  'sb-clear': () => { Auth.saveConfig('', ''); Sheet.close(); render(); toast('تم مسح الإعدادات'); },
   account: accountSheet, tones: tonesSheet, workdays: workdaysSheet, cats: catsSheet, templates: templatesSheet, about: aboutSheet,
   ics: exportIcs, notif: askNotify,
   backup: () => download(`gemini-backup-${dateKey()}.json`, JSON.stringify(state), 'application/json'),

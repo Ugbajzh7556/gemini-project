@@ -60,22 +60,11 @@ const TEMPLATES = {
 function freshState() {
   return {
     v: 3,
-    profile: { name: 'محمد أحمد', bio: 'تنظيم الدراسة والعمل اليومي', avatar: 'avatars/av1.jpg' },
+    profile: { name: '', bio: '', avatar: 'avatars/av1.jpg' },
     settings: { theme: 'auto', accent: 'blue', fontScale: 1, hour12: true, digits: 'latn', defaultTone: 'sunrise', volume: 0.7, fade: true, vibrate: true, snooze: 5, preRemind: 10, challenge: false, master: true, reduceMotion: false, workDays: [0, 1, 2, 3, 4], focus: { work: 25, short: 5, long: 15, rounds: 4 }, goal: 120, timerChime: true },
     categories: clone(DEFAULT_CATS),
-    activities: [
-      act('دراسة ومذاكرة', '05:00', '07:00', 'study', { desc: 'مراجعة الفصل الثالث وتلخيص المواد', priority: 'high', alarm: true }),
-      act('رياضة وفطور', '07:00', '08:00', 'sport', { desc: 'تمارين صباحية وإفطار خفيف', tone: 'marimba' }),
-      act('استراحة وقهوة', '08:00', '09:00', 'rest', { desc: 'وقت مستقطع للاسترخاء' }),
-      act('العمل / الدوام', '09:00', '13:00', 'work', { desc: 'مهام المشروع والاجتماعات', repeat: [0, 1, 2, 3, 4], priority: 'high', alarm: true, tone: 'digital' }),
-      act('غداء وراحة', '13:00', '14:00', 'rest', { desc: 'استراحة الغداء والصلاة', alarm: true, tone: 'drops' }),
-      act('دراسة وتطوير مهارات', '14:00', '16:00', 'study', { desc: 'دورة البرمجة والقراءة', subtasks: [{ id: uid(), t: 'درس واحد من الدورة' }, { id: uid(), t: 'قراءة 10 صفحات' }] })
-    ],
-    habits: [
-      { id: 'h1', name: 'شرب الماء', icon: 'droplet', color: '#0EA5E9', target: 8, days: ALL.slice(), since: dateKey() },
-      { id: 'h2', name: 'قراءة', icon: 'book-open', color: '#7C3AED', target: 1, days: ALL.slice(), since: dateKey() },
-      { id: 'h3', name: 'مشي 20 دقيقة', icon: 'footprints', color: '#10B981', target: 1, days: ALL.slice(), since: dateKey() }
-    ],
+    activities: [],
+    habits: [],
     done: {}, subDone: {}, skips: {}, habitLog: {}, notes: {}, focusLog: [], alarmLog: [], fired: {}, snoozes: [],
     timer: null, firstUse: dateKey(), ui: { tab: 'home', view: 'day', range: 7 }
   };
@@ -101,6 +90,25 @@ function normalize(raw) {
   const f = Number(s.settings.fontScale); s.settings.fontScale = f >= 0.85 && f <= 1.3 ? f : 1;
   if (!ACCENTS[s.settings.accent]) s.settings.accent = 'blue';
   if (typeof s.profile.avatar !== 'string') s.profile.avatar = base.profile.avatar;
+  // backups and cloud payloads are untrusted: some values are printed into HTML
+  const n = (v, min, max, d) => (Number.isFinite(+v) ? Math.min(max, Math.max(min, +v)) : d);
+  const isDate = d => /^\d{4}-\d{2}-\d{2}$/.test(d);
+  const st = s.settings;
+  st.snooze = n(st.snooze, 1, 60, 5); st.preRemind = n(st.preRemind, 0, 120, 10); st.goal = n(st.goal, 15, 720, 120); st.volume = n(st.volume, 0, 1, .7);
+  for (const k in base.settings.focus) st.focus[k] = n(st.focus[k], 1, 90, base.settings.focus[k]);
+  if (!Array.isArray(st.workDays)) st.workDays = base.settings.workDays;
+  st.workDays = st.workDays.filter(d => ALL.includes(d));
+  s.profile.name = String(s.profile.name || '').slice(0, 40); s.profile.bio = String(s.profile.bio || '').slice(0, 100);
+  s.categories = s.categories.map(c => ({ ...c, name: String(c.name || ''), icon: CAT_ICONS.includes(c.icon) ? c.icon : 'bookmark' }));
+  s.activities.forEach(a => { a.date = isDate(a.date) ? a.date : null; a.since = isDate(a.since) ? a.since : dateKey(); a.title = a.title.slice(0, 80); a.desc = String(a.desc || '').slice(0, 160); });
+  for (const day of Object.values(s.habitLog)) for (const k in day) day[k] = n(day[k], 0, 30, 0);
+  s.focusLog = s.focusLog.filter(f => f && isDate(f.d)).map(f => ({ ...f, min: n(f.min, 0, 600, 0) }));
+  if (!isDate(s.firstUse)) s.firstUse = dateKey();
+  if (s.timer) s.timer.round = n(s.timer.round, 0, 999, 0);
+  // drop the sample data shipped by earlier versions
+  if (s.profile.name === 'محمد أحمد') { s.profile.name = ''; s.profile.bio = ''; }
+  const demo = ['مراجعة الفصل الثالث وتلخيص المواد', 'تمارين صباحية وإفطار خفيف', 'وقت مستقطع للاسترخاء', 'مهام المشروع والاجتماعات', 'استراحة الغداء والصلاة', 'دورة البرمجة والقراءة'];
+  s.activities = s.activities.filter(a => !demo.includes(a.desc));
   return s;
 }
 function migrateV2(o, base) {
@@ -126,7 +134,7 @@ function load() {
   return freshState();
 }
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(state)); saveFailed = false; }
+  try { localStorage.setItem(KEY, JSON.stringify(state)); saveFailed = false; window.Auth?.changed(); }
   catch (e) { if (!saveFailed && window.toast) window.toast('تعذّر الحفظ: مساحة التخزين ممتلئة أو محظورة'); saveFailed = true; }
 }
 

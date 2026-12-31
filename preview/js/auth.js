@@ -2,10 +2,10 @@
 'use strict';
 const Auth = (() => {
   const SESSION_KEY = 'gemini_auth_session_v1';
-  const CFG_KEY = 'gemini_supabase_config_v1';
-  const GUEST_KEY = 'gemini_guest_mode_v1';
+  const OWNER = 'gemini_owner', DIRTY = 'gemini_dirty', PKCE = 'gemini_pkce';
+  let applying = false, pushTimer = null, refreshing = null, notice = null;
 
-  let mode = 'login'; // 'login' | 'signup' | 'phone' | 'reset'
+  let mode = 'login'; // 'login' | 'signup' | 'phone' | 'reset' | 'newpass'
   let phoneStep = 'send'; // 'send' | 'verify'
   let pendingPhone = '';
   let busy = false;
@@ -13,25 +13,35 @@ const Auth = (() => {
   let lastSync = null;
   let syncState = 'idle'; // 'idle' | 'syncing' | 'ok' | 'error'
   let session = loadJson(SESSION_KEY);
-  let guest = localStorage.getItem(GUEST_KEY) === '1';
+  localStorage.removeItem('gemini_supabase_config_v1');
+  localStorage.removeItem('gemini_guest_mode_v1');
 
   function loadJson(k) {
     try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; }
   }
+  // config comes only from the deployed file, so nobody can repoint the app to another server
   function getConfig() {
-    const saved = loadJson(CFG_KEY) || {};
     const base = window.GEMINI_CONFIG || {};
-    const url = (saved.url || base.SUPABASE_URL || '').trim().replace(/\/+$/, '');
-    const key = (saved.anonKey || base.SUPABASE_ANON_KEY || '').trim();
-    const redirect = (saved.redirect || base.REDIRECT_URL || (location.origin + location.pathname)).trim();
-    return { url, key, redirect, ok: Boolean(url && key && /^https:\/\/.+/.test(url)) };
+    const url = (base.SUPABASE_URL || '').replace(/\/+$/, '');
+    const key = base.SUPABASE_ANON_KEY || '';
+    return { url, key, redirect: location.origin + location.pathname, ok: Boolean(key && url.startsWith('https://')) };
   }
-  function saveConfig(url, anonKey) {
-    const clean = (url || '').trim().replace(/\/+$/, '');
-    if (clean && !/^https:\/\/.+/.test(clean)) return { error: 'الرابط يجب أن يبدأ بـ https://' };
-    localStorage.setItem(CFG_KEY, JSON.stringify({ url: clean, anonKey: (anonKey || '').trim() }));
-    renderOverlay();
-    return { ok: true };
+
+  function quiet(fn) { applying = true; try { fn(); } finally { applying = false; } }
+  // local edits are uploaded shortly after saving, so a later pull never overwrites them
+  function changed() {
+    if (!session || applying) return;
+    localStorage.setItem(DIRTY, '1');
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(() => pushState(true), 2000);
+  }
+  const sync = () => (localStorage.getItem(DIRTY) ? pushState(true) : pullState(true));
+
+  async function pkce(kind) {
+    const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const verifier = b64(crypto.getRandomValues(new Uint8Array(48)));
+    localStorage.setItem(PKCE, JSON.stringify({ verifier, kind }));
+    return { code_challenge: b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))), code_challenge_method: 's256' };
   }
 
   function saveSession(data) {
@@ -47,12 +57,20 @@ const Auth = (() => {
       user: data.user || session?.user || null
     };
     localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-    guest = false;
-    localStorage.removeItem(GUEST_KEY);
-    if (session.user?.user_metadata?.full_name && typeof state !== 'undefined') {
-      state.profile.name = session.user.user_metadata.full_name;
-      if (typeof save === 'function') save();
-    }
+    claim();
+  }
+
+  // data left on this device by another account must never reach this one
+  function claim() {
+    const uid = session?.user?.id;
+    if (!uid) return;
+    const owner = localStorage.getItem(OWNER);
+    quiet(() => {
+      if (owner && owner !== uid) { state = freshState(); localStorage.removeItem(DIRTY); }
+      if (!state.profile.name) state.profile.name = String(session.user.user_metadata?.full_name || '').slice(0, 40);
+      save();
+    });
+    localStorage.setItem(OWNER, uid);
   }
 
   function translateError(msg = '') {
@@ -63,7 +81,7 @@ const Auth = (() => {
     if (m.includes('phone provider') || m.includes('sms provider') || m.includes('unsupported phone')) return 'تسجيل الهاتف يحتاج ربط مزود SMS (مثل Twilio) في إعدادات Supabase';
     if (m.includes('provider is not enabled') || m.includes('google')) return 'دخول Google يحتاج إدخال Client ID وSecret في لوحة تحكم Supabase';
     if (m.includes('token has expired') || m.includes('invalid otp')) return 'رمز التحقق غير صحيح أو انتهت صلاحيته';
-    if (m.includes('password should be at least')) return 'كلمة المرور يجب أن تكون 6 أحرف على الأقل';
+    if (m.includes('password should be at least')) return 'كلمة المرور يجب أن تكون 8 أحرف على الأقل';
     if (m.includes('rate limit')) return 'محاولات كثيرة، انتظر لحظة ثم أعد المحاولة';
     if (m.includes('failed to fetch') || m.includes('network')) return 'تعذّر الاتصال بالخادم، تحقق من الإنترنت أو رابط Supabase';
     return msg || 'حدث خطأ غير متوقع، حاول مرة أخرى';
@@ -78,24 +96,21 @@ const Auth = (() => {
     const text = await res.text();
     let json = null;
     try { json = text ? JSON.parse(text) : null; } catch (e) {}
-    if (!res.ok) throw new Error(translateError(json?.msg || json?.error_description || json?.message || res.statusText));
+    if (!res.ok) throw Object.assign(new Error(translateError(json?.msg || json?.error_description || json?.message || res.statusText)), { status: res.status });
     return json;
   }
 
   async function ensureToken() {
     if (!session) return false;
     if (session.expires_at && Date.now() < session.expires_at - 60000) return true;
-    if (!session.refresh_token) return false;
-    try {
-      const data = await api('/auth/v1/token?grant_type=refresh_token', {
-        method: 'POST',
-        body: JSON.stringify({ refresh_token: session.refresh_token })
-      });
-      saveSession(data);
-      return true;
-    } catch (e) {
-      return false;
-    }
+    refreshing ||= api('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: session.refresh_token }) })
+      .then(d => { saveSession(d); return true; })
+      .catch(e => {
+        if ([400, 401, 403].includes(e.status)) { saveSession(null); openOverlay('login'); setMsg('انتهت جلستك، سجّل دخولك من جديد', 'err'); }
+        return false;
+      })
+      .finally(() => { refreshing = null; });
+    return refreshing;
   }
 
   async function signIn(email, password) {
@@ -105,21 +120,21 @@ const Auth = (() => {
     });
     saveSession(data);
     closeOverlay();
-    await pullState(true);
-    if (typeof render === 'function') render();
+    await sync();
+    render();
     toast('أهلاً بعودتك! تم تسجيل الدخول');
   }
 
   async function signUp(name, email, password) {
-    const data = await api('/auth/v1/signup', {
+    const data = await api(`/auth/v1/signup?redirect_to=${encodeURIComponent(getConfig().redirect)}`, {
       method: 'POST',
-      body: JSON.stringify({ email, password, data: { full_name: name } })
+      body: JSON.stringify({ email, password, data: { full_name: name }, ...(await pkce('signup')) })
     });
     if (data.access_token) {
       saveSession(data);
       closeOverlay();
-      await pushState(true);
-      if (typeof render === 'function') render();
+      await sync();
+      render();
       toast('تم إنشاء حسابك وربطه بالسحابة 🎉');
     } else {
       setMsg('تم إنشاء الحساب! تحقق من بريدك الإلكتروني لتأكيد الدخول.', 'ok');
@@ -152,46 +167,37 @@ const Auth = (() => {
 
   async function resetPassword(email) {
     const cfg = getConfig();
-    await api('/auth/v1/recover', {
+    await api(`/auth/v1/recover?redirect_to=${encodeURIComponent(cfg.redirect)}`, {
       method: 'POST',
-      body: JSON.stringify({ email, redirect_to: cfg.redirect })
+      body: JSON.stringify({ email, ...(await pkce('recovery')) })
     });
-    setMsg('أرسلنا رابط إعادة تعيين كلمة المرور إلى بريدك الإلكتروني.', 'ok');
+    setMsg('إذا كان البريد مسجّلاً فسيصلك رابط. افتحه من نفس المتصفح.', 'ok');
   }
 
-  function signInGoogle() {
+  async function signInGoogle() {
     const cfg = getConfig();
-    if (!cfg.ok) {
-      setMsg('أضف رابط ومفتاح Supabase أولاً من زر «إعداد السحابة» بالأسفل لتفعيل دخول Google.', 'err');
-      return;
-    }
-    const u = `${cfg.url}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(cfg.redirect)}`;
-    location.href = u;
+    const q = new URLSearchParams({ provider: 'google', redirect_to: cfg.redirect, ...(await pkce('oauth')) });
+    location.href = `${cfg.url}/auth/v1/authorize?${q}`;
   }
 
-  function continueAsGuest() {
-    guest = true;
-    localStorage.setItem(GUEST_KEY, '1');
-    closeOverlay();
-    if (typeof render === 'function') render();
-    toast('دخلت كضيف — بياناتك محفوظة محلياً على الجهاز');
+  async function updatePassword(password) {
+    if (!(await ensureToken())) throw new Error('انتهت صلاحية الرابط، اطلب رابطاً جديداً');
+    await api('/auth/v1/user', { method: 'PUT', auth: true, body: JSON.stringify({ password }) });
+    mode = 'login'; closeOverlay(); await sync(); render();
+    toast('تم تغيير كلمة المرور');
   }
 
   async function signOut() {
-    try {
-      if (session?.access_token && getConfig().ok) {
-        await api('/auth/v1/logout', { method: 'POST', auth: true }).catch(() => {});
-      }
-    } finally {
-      saveSession(null);
-      localStorage.removeItem(GUEST_KEY);
-      guest = false;
-      syncState = 'idle';
-      lastSync = null;
-      if (typeof render === 'function') render();
-      openOverlay('login');
-      toast('تم تسجيل الخروج');
-    }
+    if (localStorage.getItem(DIRTY) && !(await pushState(true)) && !confirm('بعض التغييرات لم تُرفع للسحابة وستُحذف. تسجيل الخروج؟')) return;
+    if (session) await api('/auth/v1/logout?scope=local', { method: 'POST', auth: true }).catch(() => {});
+    clearTimeout(pushTimer);
+    saveSession(null);
+    quiet(() => { state = freshState(); save(); });
+    [OWNER, DIRTY, PKCE, OLD_KEY].forEach(k => localStorage.removeItem(k));
+    syncState = 'idle'; lastSync = null;
+    render();
+    openOverlay('login');
+    toast('تم تسجيل الخروج');
   }
 
   async function pushState(silent = false) {
@@ -214,6 +220,7 @@ const Auth = (() => {
         headers: { Prefer: 'return=minimal' },
         body: JSON.stringify({ display_name: state.profile.name, bio: state.profile.bio })
       }).catch(() => {});
+      localStorage.removeItem(DIRTY);
       syncState = 'ok';
       lastSync = new Date();
       if (!silent) toast('تمت المزامنة وحفظ بياناتك في Supabase');
@@ -238,8 +245,7 @@ const Auth = (() => {
         auth: true
       });
       if (rows && rows[0] && rows[0].payload) {
-        state = normalize(rows[0].payload);
-        save();
+        quiet(() => { state = normalize(rows[0].payload); save(); });
         if (typeof render === 'function') render();
         lastSync = new Date(rows[0].updated_at || Date.now());
         if (!silent) toast('تم جلب أحدث بياناتك من السحابة');
@@ -257,23 +263,20 @@ const Auth = (() => {
     }
   }
 
-  function checkOAuthHash() {
-    if (!location.hash || !location.hash.includes('access_token=')) return false;
-    const p = new URLSearchParams(location.hash.slice(1));
-    const access_token = p.get('access_token');
-    if (!access_token) return false;
-    saveSession({
-      access_token,
-      refresh_token: p.get('refresh_token') || '',
-      expires_in: Number(p.get('expires_in') || 3600)
-    });
-    history.replaceState(null, '', location.pathname + location.search);
-    api('/auth/v1/user', { method: 'GET', auth: true })
-      .then(u => {
-        if (session) { session.user = u; localStorage.setItem(SESSION_KEY, JSON.stringify(session)); }
-        pullState(true);
-      }).catch(() => {});
-    return true;
+  // only codes that this browser asked for are accepted; tokens pasted into a link are ignored
+  async function handleRedirect() {
+    const q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1));
+    const code = q.get('code'), failed = q.get('error_description') || h.get('error_description');
+    if (!code && !failed && !h.has('access_token')) return;
+    history.replaceState(null, '', location.pathname);
+    if (failed) { notice = ['تعذّر الدخول: ' + translateError(failed), 'err']; return; }
+    const saved = loadJson(PKCE);
+    if (!code || !saved) { notice = ['إذا كنت تؤكد بريدك فقد تم، سجّل دخولك الآن.', 'ok']; return; }
+    localStorage.removeItem(PKCE);
+    try {
+      saveSession(await api('/auth/v1/token?grant_type=pkce', { method: 'POST', body: JSON.stringify({ auth_code: code, code_verifier: saved.verifier }) }));
+      if (saved.kind === 'recovery') mode = 'newpass';
+    } catch (e) { notice = [e.message, 'err']; }
   }
 
   /* ---------- UI Overlay ---------- */
@@ -301,68 +304,37 @@ const Auth = (() => {
   function renderOverlay() {
     const wrap = $('#authOverlay');
     if (!wrap) return;
-    const cfg = getConfig();
-    const isSignup = mode === 'signup', isPhone = mode === 'phone', isReset = mode === 'reset';
-    const subtitle = isReset ? 'استعادة حسابك عبر البريد'
-      : isPhone ? (phoneStep === 'verify' ? 'أدخل رمز التحقق المرسل لهاتفك' : 'سجّل دخولك برقم الهاتف (SMS OTP)')
-      : isSignup ? 'أنشئ حسابك وابدأ بتنظيم يومك'
-      : 'سجّل دخولك لمزامنة جدولك ومنبهاتك';
-
-    const formBody = isPhone
-      ? (phoneStep === 'send'
-          ? `<label class="auth-field"><span>رقم الهاتف (مع رمز الدولة)</span><div class="auth-in">${ic('shield-check', 17)}<input id="authPhone" type="tel" dir="ltr" placeholder="+9647701234567" autocomplete="tel" required></div></label>`
-          : `<label class="auth-field"><span>رمز التحقق (6 أرقام)</span><div class="auth-in">${ic('shield-check', 17)}<input id="authOtp" type="text" inputmode="numeric" dir="ltr" maxlength="6" placeholder="123456" autocomplete="one-time-code" required></div></label>
-             <div class="auth-row"><button type="button" class="auth-link" data-auth="phone-back">تغيير الرقم</button></div>`)
-      : `${isSignup ? `<label class="auth-field"><span>الاسم الكامل</span><div class="auth-in">${ic('user', 17)}<input id="authName" type="text" placeholder="مثلاً: محمد أحمد" autocomplete="name" required></div></label>` : ''}
-         <label class="auth-field"><span>البريد الإلكتروني</span><div class="auth-in">${ic('info', 17)}<input id="authEmail" type="email" dir="ltr" placeholder="name@example.com" autocomplete="email" required></div></label>
-         ${isReset ? '' : `<label class="auth-field"><span>كلمة المرور</span><div class="auth-in">${ic('shield-check', 17)}<input id="authPass" type="${showPass ? 'text' : 'password'}" dir="ltr" placeholder="••••••••" autocomplete="${isSignup ? 'new-password' : 'current-password'}" required><button type="button" class="auth-eye" data-auth="eye" aria-label="إظهار كلمة المرور">${showPass ? 'إخفاء' : 'إظهار'}</button></div>${isSignup ? '<div class="pw-meter" id="pwMeter"><i></i></div>' : ''}</label>`}
-         ${!isSignup && !isReset ? `<div class="auth-row"><button type="button" class="auth-link" data-auth="mode" data-v="reset">نسيت كلمة المرور؟</button></div>` : ''}`;
-
-    const submitText = isReset ? 'إرسال رابط الاستعادة'
-      : isPhone ? (phoneStep === 'verify' ? 'تأكيد الرمز والدخول' : 'إرسال رمز التحقق')
-      : isSignup ? 'إنشاء الحساب' : 'دخول';
-
+    const signup = mode === 'signup', phone = mode === 'phone', reset = mode === 'reset', newpass = mode === 'newpass';
+    const verify = phone && phoneStep === 'verify';
+    const title = newpass ? 'كلمة مرور جديدة' : reset ? 'استعادة الحساب' : verify ? 'رمز التحقق' : signup ? 'أنشئ حسابك' : 'أهلاً بعودتك';
+    const field = (label, icon, attrs, extra = '') => `<label class="auth-field"><span>${label}</span><div class="auth-in">${ic(icon, 18)}<input dir="auto" ${attrs} required>${extra}</div></label>`;
+    const passField = field('كلمة المرور', 'shield-check', `id="authPass" type="${showPass ? 'text' : 'password'}" autocomplete="${signup || newpass ? 'new-password' : 'current-password'}" maxlength="72"`,
+      `<button type="button" class="auth-eye" data-auth="eye">${showPass ? 'إخفاء' : 'إظهار'}</button>`) + (signup || newpass ? '<div class="pw-meter" id="pwMeter"><i></i></div><small class="auth-hint">8 أحرف على الأقل</small>' : '');
+    const body = verify ? field('الرمز المرسل لهاتفك', 'shield-check', 'id="authOtp" inputmode="numeric" maxlength="6" autocomplete="one-time-code"') + '<button type="button" class="auth-link" data-auth="phone-back">تغيير الرقم</button>'
+      : phone ? field('رقم الهاتف مع رمز الدولة', 'user', 'id="authPhone" type="tel" placeholder="+9665XXXXXXXX" autocomplete="tel"')
+      : newpass ? passField
+      : (signup ? field('الاسم', 'user', 'id="authName" autocomplete="name" maxlength="40"') : '')
+        + field('البريد الإلكتروني', 'info', 'id="authEmail" type="email" placeholder="name@example.com" autocomplete="email"')
+        + (reset ? '' : passField)
+        + (mode === 'login' ? '<button type="button" class="auth-link" data-auth="mode" data-v="reset">نسيت كلمة المرور؟</button>' : '');
+    const submit = newpass ? 'حفظ كلمة المرور' : reset ? 'إرسال رابط الاستعادة' : verify ? 'تأكيد الرمز' : phone ? 'إرسال الرمز' : signup ? 'إنشاء الحساب' : 'تسجيل الدخول';
+    const tab = (v, t) => `<button type="button" class="${mode === v ? 'on' : ''}" aria-pressed="${mode === v}" data-auth="mode" data-v="${v}">${t}</button>`;
     wrap.innerHTML = `
-      <div class="auth-bg" aria-hidden="true"><i class="orb o1"></i><i class="orb o2"></i><i class="orb o3"></i></div>
       <div class="auth-card" role="dialog" aria-labelledby="authTitle">
-        <div class="auth-top">
-          <div class="auth-logo">${ic('alarm-clock', 26)}</div>
-          <h1 id="authTitle">Gemini</h1>
-          <p>${subtitle}</p>
+        <div class="auth-hero">
+          <b>Gemini</b>
+          <div class="auth-dial" aria-hidden="true">${ic('alarm-clock', 34)}</div>
+          <p>رتّب يومك ساعة بساعة</p>
         </div>
-
-        <div class="auth-status ${cfg.ok ? 'ok' : ''}">
-          <i></i>${cfg.ok ? 'متصل بمشروع Supabase' : 'جاهز للربط بـ Supabase (أو ادخل كضيف)'}
+        <div class="auth-panel">
+          <h1 id="authTitle">${title}</h1>
+          ${reset || newpass ? '' : `<div class="auth-tabs">${tab('login', 'دخول')}${tab('signup', 'حساب جديد')}${tab('phone', 'بالهاتف')}</div>`}
+          <div class="auth-msg" id="authMsg" role="alert" hidden></div>
+          <form id="authForm" novalidate>${body}<button type="submit" class="auth-submit">${submit}</button></form>
+          ${reset ? '<button type="button" class="auth-link center" data-auth="mode" data-v="login">العودة لتسجيل الدخول</button>'
+            : newpass ? '' : `<div class="auth-sep"><span>أو</span></div><button type="button" class="auth-oauth" data-auth="google">${googleIcon()}<span>المتابعة بحساب Google</span></button>`}
         </div>
-
-        ${isReset ? '' : `<div class="auth-tabs" role="tablist">
-          <button type="button" role="tab" aria-selected="${mode === 'login'}" class="${mode === 'login' ? 'on' : ''}" data-auth="mode" data-v="login">دخول</button>
-          <button type="button" role="tab" aria-selected="${mode === 'signup'}" class="${mode === 'signup' ? 'on' : ''}" data-auth="mode" data-v="signup">حساب جديد</button>
-          <button type="button" role="tab" aria-selected="${mode === 'phone'}" class="${mode === 'phone' ? 'on' : ''}" data-auth="mode" data-v="phone">هاتف</button>
-        </div>`}
-
-        <div class="auth-msg" id="authMsg" hidden></div>
-
-        <form id="authForm" novalidate>
-          ${formBody}
-          <button type="submit" class="auth-submit" ${busy ? 'disabled' : ''}>
-            ${busy ? '<span class="spin"></span>' : ''}${submitText}
-          </button>
-        </form>
-
-        ${isReset ? `<button type="button" class="auth-link center" data-auth="mode" data-v="login">العودة لتسجيل الدخول</button>` : `
-          <div class="auth-sep"><span>أو</span></div>
-          <button type="button" class="auth-oauth" data-auth="google">${googleIcon()}<span>المتابعة بحساب Google</span></button>
-        `}
-
-        <button type="button" class="auth-guest" data-auth="guest">المتابعة كضيف (حفظ محلي على الجهاز)</button>
-
-        <div class="auth-foot">
-          <button type="button" class="auth-cfg-btn" data-auth="setup">${ic('settings', 14)} ${cfg.ok ? 'تعديل إعدادات Supabase' : 'إعداد رابط Supabase'}</button>
-          ${session ? `<button type="button" class="auth-cfg-btn" data-auth="close">العودة للتطبيق</button>` : ''}
-        </div>
-      </div>
-    `;
+      </div>`;
     bindForm(wrap);
   }
 
@@ -382,12 +354,16 @@ const Auth = (() => {
     form.onsubmit = async e => {
       e.preventDefault();
       if (busy) return;
-      if (!getConfig().ok) return setMsg('أضف رابط ومفتاح Supabase من «إعداد رابط Supabase» أو اضغط «المتابعة كضيف».', 'err');
+      if (!getConfig().ok) return setMsg('الخدمة غير مهيأة حالياً', 'err');
       busy = true; setMsg('');
       const btn = $('.auth-submit', wrap);
       if (btn) btn.disabled = true;
       try {
-        if (mode === 'phone') {
+        if (mode === 'newpass') {
+          const p = $('#authPass', wrap).value;
+          if (p.length < 8) throw new Error('كلمة المرور يجب أن تكون 8 أحرف على الأقل');
+          await updatePassword(p);
+        } else if (mode === 'phone') {
           if (phoneStep === 'send') {
             const phone = ($('#authPhone', wrap)?.value || '').trim();
             if (!/^\+\d{8,15}$/.test(phone)) throw new Error('اكتب الرقم بصيغة دولية مثل +9647701234567');
@@ -402,7 +378,7 @@ const Auth = (() => {
           const pass = $('#authPass', wrap)?.value || '';
           const name = ($('#authName', wrap)?.value || '').trim();
           if (!email || !email.includes('@')) throw new Error('اكتب بريداً إلكترونياً صحيحاً');
-          if (mode !== 'reset' && pass.length < 6) throw new Error('كلمة المرور يجب أن تكون 6 أحرف على الأقل');
+          if (mode !== 'reset' && pass.length < (mode === 'signup' ? 8 : 6)) throw new Error(mode === 'signup' ? 'كلمة المرور يجب أن تكون 8 أحرف على الأقل' : 'كلمة المرور قصيرة');
           if (mode === 'signup' && !name) throw new Error('اكتب اسمك الكامل');
           if (mode === 'login') await signIn(email, pass);
           else if (mode === 'signup') await signUp(name, email, pass);
@@ -417,25 +393,15 @@ const Auth = (() => {
     };
   }
 
-  function setupSheet() {
-    const cfg = getConfig();
-    Sheet.open('إعداد ربط Supabase', `
-      <p class="muted" style="margin-bottom:10px">انسخ القيم من <b>Supabase → Project Settings → API</b>. استخدم المفتاح العام <b>anon</b> فقط.</p>
-      <label class="field"><span>Project URL</span><input id="sbUrl" dir="ltr" value="${esc(cfg.url)}" placeholder="https://xxxx.supabase.co"></label>
-      <label class="field"><span>Anon Public Key</span><input id="sbKey" dir="ltr" value="${esc(cfg.key)}" placeholder="eyJhbGciOi..."></label>
-      <button type="button" class="btn primary wide" data-a="sb-save">حفظ الإعدادات</button>
-      <button type="button" class="btn wide" data-a="sb-clear">مسح الإعدادات</button>
-      <p class="muted" style="margin-top:10px">المخطط الجاهز موجود في ملف <code>supabase/schema.sql</code> داخل المشروع.</p>
-    `);
-  }
-
   function openOverlay(nextMode = 'login') {
     mode = nextMode;
     renderOverlay();
     $('#authOverlay')?.classList.add('open');
+    $('.app').inert = true;
   }
   function closeOverlay() {
     $('#authOverlay')?.classList.remove('open');
+    $('.app').inert = false;
   }
 
   function statusSummary() {
@@ -445,7 +411,7 @@ const Auth = (() => {
       const label = syncState === 'syncing' ? 'جارٍ المزامنة...' : syncState === 'error' ? 'فشلت آخر مزامنة' : lastSync ? `آخر مزامنة ${lastSync.toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' })}` : 'متصل بالسحابة';
       return { signedIn: true, email: labelId, label, configured: cfg.ok, syncState };
     }
-    return { signedIn: false, email: guest ? 'وضع الضيف (محلي)' : 'غير مسجّل', label: cfg.ok ? 'سجّل دخولك لمزامنة بياناتك' : 'اربط Supabase لتفعيل المزامنة', configured: cfg.ok, syncState };
+    return { signedIn: false, email: 'غير مسجّل', label: 'سجّل دخولك لمزامنة بياناتك', configured: cfg.ok, syncState };
   }
 
   document.addEventListener('click', e => {
@@ -455,21 +421,21 @@ const Auth = (() => {
     if (act === 'mode') { mode = btn.dataset.v; phoneStep = 'send'; setMsg(''); renderOverlay(); }
     else if (act === 'phone-back') { phoneStep = 'send'; setMsg(''); renderOverlay(); }
     else if (act === 'eye') { showPass = !showPass; renderOverlay(); }
-    else if (act === 'google') signInGoogle();
-    else if (act === 'guest') continueAsGuest();
-    else if (act === 'setup') setupSheet();
-    else if (act === 'close') closeOverlay();
+    else if (act === 'google') signInGoogle().catch(err => setMsg(err.message, 'err'));
   });
 
-  function init() {
-    checkOAuthHash();
-    if (session) {
-      ensureToken().then(ok => { if (ok) pullState(true); });
-    } else if (!guest) {
-      openOverlay('login');
-    }
+  async function init() {
+    if (!session) openOverlay('login');
+    await handleRedirect();
+    if (!session) { openOverlay(mode); if (notice) setMsg(...notice); return; }
+    claim();
+    if (mode === 'newpass') return openOverlay('newpass');
+    closeOverlay();
+    if (!session.user) session.user = await api('/auth/v1/user', { auth: true }).catch(() => null);
+    if (await ensureToken()) await sync();
   }
+  addEventListener('online', () => { if (session) sync(); });
 
-  return { init, openOverlay, closeOverlay, signOut, pushState, pullState, saveConfig, setupSheet, statusSummary, isSignedIn: () => Boolean(session) };
+  return { init, changed, openOverlay, closeOverlay, signOut, pushState, pullState, statusSummary, isSignedIn: () => Boolean(session) };
 })();
 window.Auth = Auth;
