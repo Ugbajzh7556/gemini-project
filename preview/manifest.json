@@ -1,0 +1,21 @@
+{
+  "name": "Gemini — منظّم الوقت والمنبهات",
+  "short_name": "Gemini",
+  "description": "تطبيق عربي (RTL) لتنظيم الوقت والجدول اليومي والمنبهات الذكية",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#0A6CF0",
+  "background_color": "#F4F7FB",
+  "icons": [
+    {
+      "src": "https://api.dicebear.com/9.x/shapes/svg?seed=GeminiClock&backgroundColor=0a6cf0",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
