@@ -247,9 +247,16 @@ function settingsView() {
   const pick = (key, options) => `<select data-set="${key}">${options.map(([v, l]) => `<option value="${v}" ${String(s[key]) === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   const tog = (key, label) => sw(!!s[key], 'toggle', key, label);
   const group = (title, body) => `<div class="card set-group" data-key="${title}"><h3>${title}</h3>${body}</div>`;
+  const au = window.Auth ? Auth.statusSummary() : { signedIn: false, email: 'محلي', label: '', configured: false };
+  const cloudGroup = group('الحساب والمزامنة السحابية',
+    row('user', au.signedIn ? esc(au.email) : 'تسجيل الدخول / إنشاء حساب', esc(au.label), au.signedIn ? 'auth-sync' : 'auth-open',
+      au.signedIn ? `<span class="cloud-pill ok">متصل</span>` : `<span class="cloud-pill">محلي</span>`) +
+    (au.signedIn ? row('repeat', 'مزامنة الآن', 'حفظ واسترجاع من Supabase', 'auth-sync') + row('shield-check', 'تسجيل الخروج', 'العودة إلى شاشة الدخول', 'auth-logout') : '') +
+    row('settings', 'إعداد رابط Supabase', au.configured ? 'مضبوط وجاهز' : 'أضف Project URL و Anon Key', 'sb-setup'));
   return `<header class="page-head"><div><h1>الإعدادات</h1><p>كل شيء محفوظ على جهازك</p></div></header>
   <button class="card profile" data-key="profile" data-a="account">${avatarHtml('lg')}<span><b>${esc(state.profile.name)}</b><small>${esc(state.profile.bio)}</small></span>${ic('pencil', 16)}</button>
   <div class="grid2" data-key="groups">
+  ${cloudGroup}
   ${group('المظهر', row('moon', 'السمة', 'فاتح أو داكن أو حسب الجهاز', '', pick('theme', [['auto', 'تلقائي'], ['light', 'فاتح'], ['dark', 'داكن']])) +
     `<div class="set-row"><span class="set-icon">${ic('palette', 16)}</span><span class="set-text"><b>اللون</b></span><span class="swatches">${Object.entries(ACCENTS).map(([k, v]) => `<button class="${s.accent === k ? 'on' : ''}" style="background:linear-gradient(135deg,${v[0]},${v[1]})" data-a="accent" data-v="${k}" aria-label="${k}"></button>`).join('')}</span></div>` +
     row('type', 'حجم الخط', '', '', pick('fontScale', [[0.9, 'صغير'], [1, 'عادي'], [1.12, 'كبير'], [1.25, 'أكبر']])) +
